@@ -17,6 +17,23 @@ Simulation::Simulation(std::filesystem::path output_directory)
       scenario_(build_scenario()),
       events_(build_events()) {
   vehicles_.push_back(build_vehicle());
+  ConfiguredVehicle& vehicle = vehicles_.front();
+  const VehicleContext vehicle_context{
+      vehicle.is_two_stage,
+      vehicle.mass_properties,
+      vehicle.actuators,
+  };
+  vehicle.propulsion->verify_config(vehicle_context);
+  const EventContext context{
+      time_,
+      vehicle.state,
+      vehicle.is_two_stage,
+      vehicle.mass_properties,
+      vehicle.sustainer_mass_properties,
+      *vehicle.propulsion,
+      stop_simulation_,
+  };
+  events_.validate(context);
 }
 
 ForceMoment Simulation::evaluate_vehicle_force_moment(
@@ -24,8 +41,8 @@ ForceMoment Simulation::evaluate_vehicle_force_moment(
     const RigidBodyState& state,
     const SimTime& time) {
   VehicleContext vehicle_context{
+      vehicle.is_two_stage,
       vehicle.mass_properties,
-      vehicle.unloaded_mass_kg,
       vehicle.actuators,
   };
 
@@ -48,13 +65,14 @@ ForceMoment Simulation::evaluate_vehicle_force_moment(
       compute_aerodynamic_state(state, atmosphere, wind);
 
   const ForceMoment propulsion_force_moment =
-      auxiliary.propulsion_model.evaluate(time, state, auxiliary.vehicle);
+      auxiliary.propulsion_model.evaluate(time, state, auxiliary.vehicle, events_);
   const ForceMoment gravity_force_moment = gravity_force_moment_body(
       gravity, auxiliary.vehicle.mass_properties, state.q_body2ned);
   const ForceMoment aerodynamics_force_moment =
       auxiliary.aerodynamics_model.evaluate(state,
                                             aerodynamic_state,
-                                            auxiliary.vehicle);
+                                            auxiliary.vehicle,
+                                            events_);
   return combine_force_moment(gravity_force_moment,
                               aerodynamics_force_moment,
                               propulsion_force_moment);

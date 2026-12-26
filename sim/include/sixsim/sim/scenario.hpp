@@ -55,16 +55,24 @@ struct Vehicle {
       : fcus(std::move(configured_fcus)) {}
 
   std::string name{"vehicle_0"};
+  bool is_two_stage{};
   bool dynamics_enabled{true};
   Fcus fcus;
   RigidBodyState state{};
   RigidBodyDerivative derivative{};
   ForceMoment force_moment{};
-  MassProperties mass_properties{};
-  double unloaded_mass_kg{};
   Actuators actuators;
   std::unique_ptr<AerodynamicsModel> aerodynamics;
   std::unique_ptr<PropulsionModel> propulsion;
+
+  /*
+   * On two-stage vehicles, sustainer_mass_properties is used to store
+   * the post separation unloaded properties of the second stage. It
+   * should be left default-initialized for single-stage vehicles.
+   */
+  MassProperties mass_properties{};
+  MassProperties sustainer_mass_properties{};
+
 
   void update_fcus(const SimTime& time, const Scenario& scenario) {
     const SensorTruthInputs inputs{time, state, derivative,
