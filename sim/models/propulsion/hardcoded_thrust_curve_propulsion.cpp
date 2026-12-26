@@ -105,14 +105,29 @@ HardcodedThrustCurvePropulsion::HardcodedThrustCurvePropulsion(
   thrust_direction_body_ = thrust_direction_body / direction_norm;
 }
 
+void HardcodedThrustCurvePropulsion::verify_config(
+    const VehicleContext& vehicle) const {
+  if (vehicle.is_two_stage) {
+    throw std::invalid_argument(
+        "HardcodedThrustCurvePropulsion requires a single-stage vehicle");
+  }
+}
+
+std::optional<double>
+HardcodedThrustCurvePropulsion::booster_burnout_time_s() const {
+  return kThrustCurve.back().time_s;
+}
+
 ForceMoment HardcodedThrustCurvePropulsion::evaluate(
     const SimTime& time,
     const RigidBodyState& state,
-    VehicleContext& vehicle) const {
+    VehicleContext& vehicle,
+    const SimulationEvents& events) const {
+  (void)events;
   (void)state;
 
   vehicle.mass_properties.mass_kg =
-      vehicle.unloaded_mass_kg + interpolate_mass(time.simtime_s);
+      vehicle.mass_properties.unloaded_mass_kg + interpolate_mass(time.simtime_s);
   ForceMoment force_moment{};
   force_moment.force_body_n =
       thrust_direction_body_ * interpolate_thrust(time.simtime_s);

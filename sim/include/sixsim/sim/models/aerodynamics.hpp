@@ -12,6 +12,8 @@
 
 namespace sixsim::sim {
 
+struct SimulationEvents;
+
 struct AerodynamicState {
   math::Vector3 air_relative_velocity_body_mps{};
   double airspeed_mps{};
@@ -63,7 +65,8 @@ class AerodynamicsModel {
 
   virtual ForceMoment evaluate(const RigidBodyState& state,
                                const AerodynamicState& aerodynamic_state,
-                               const VehicleContext& vehicle) const = 0;
+                               const VehicleContext& vehicle,
+                               const SimulationEvents& events) const = 0;
 };
 
 }  // namespace sixsim::sim

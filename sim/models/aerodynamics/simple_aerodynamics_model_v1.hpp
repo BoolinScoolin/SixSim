@@ -21,7 +21,8 @@ class SimpleAerodynamicsModelV1 final : public AerodynamicsModel {
 
   ForceMoment evaluate(const RigidBodyState& state,
                        const AerodynamicState& aerodynamic_state,
-                       const VehicleContext& vehicle) const override;
+                       const VehicleContext& vehicle,
+                       const SimulationEvents& events) const override;
 
  private:
   SimpleAerodynamicsModelV1Params params_{};

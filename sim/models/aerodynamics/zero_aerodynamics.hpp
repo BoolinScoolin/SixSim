@@ -8,7 +8,8 @@ class ZeroAerodynamics final : public AerodynamicsModel {
  public:
   ForceMoment evaluate(const RigidBodyState& state,
                        const AerodynamicState& aerodynamic_state,
-                       const VehicleContext& vehicle) const override;
+                       const VehicleContext& vehicle,
+                       const SimulationEvents& events) const override;
 };
 
 }  // namespace sixsim::sim

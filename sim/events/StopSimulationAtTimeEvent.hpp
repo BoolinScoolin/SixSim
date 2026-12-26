@@ -18,7 +18,7 @@ class StopSimulationAtTimeEvent final : public SimulationEvent {
   explicit StopSimulationAtTimeEvent(const StopSimulationAtTimeEventConfig& config)
       : config_(config) {}
 
-  void verify_config() const override {
+  void verify_config(const EventContext&) const override {
     if (!config_.stop_time_s.has_value()) {
       throw std::invalid_argument("StopSimulationAtTimeEvent.config.stop_time_s is required");
     }

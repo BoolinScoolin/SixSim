@@ -31,13 +31,14 @@ struct SimulationConfig {
 };
 
 struct MassProperties {
-  double mass_kg{};
+  double unloaded_mass_kg{};  // Vehicle mass excluding motors.
+  double mass_kg{};           // Current total mass used by dynamics.
   math::Vector3 inertia_body_kgm2{};
 };
 
 struct VehicleContext {
+  const bool& is_two_stage;
   MassProperties& mass_properties;
-  double unloaded_mass_kg{};
   const Actuators& actuators;
 };
 

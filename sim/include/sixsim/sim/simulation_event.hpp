@@ -5,6 +5,7 @@
 
 #include <memory>
 #include <stdexcept>
+#include <typeinfo>
 #include <utility>
 #include <vector>
 
@@ -17,8 +18,11 @@ struct SimulationEventFlag {
 
 struct EventContext {
   const SimTime& time;
+  const RigidBodyState& vehicle_state;
+  const bool& is_two_stage;
   MassProperties& mass_properties;
-  double& unloaded_mass_kg;
+  const MassProperties& sustainer_mass_properties;
+  PropulsionModel& propulsion_model;
   SimulationEventFlag& stop_simulation;
 };
 
@@ -26,9 +30,11 @@ class SimulationEvent {
  public:
   virtual ~SimulationEvent() = default;
 
-  virtual void verify_config() const = 0;
+  virtual void verify_config(const EventContext& context) const = 0;
 
   virtual bool stops_simulation() const { return false; }
+
+  virtual bool allows_multiple_instances() const { return true; }
 
   void update(EventContext& context) {
     if (flag_.triggered || !condition(context)) {
@@ -57,10 +63,27 @@ class SimulationEvents {
     events_.push_back(std::move(event));
   }
 
-  void validate() const {
+  template <typename EventType>
+  const EventType* find() const {
+    for (const auto& event : events_) {
+      if (const auto* match = dynamic_cast<const EventType*>(event.get())) {
+        return match;
+      }
+    }
+    return nullptr;
+  }
+
+  void validate(const EventContext& context) const {
     bool has_stop_event = false;
     for (const auto& event : events_) {
-      event->verify_config();
+      event->verify_config(context);
+      if (!event->allows_multiple_instances()) {
+        for (const auto& other : events_) {
+          if (other.get() != event.get() && typeid(*other) == typeid(*event)) {
+            throw std::invalid_argument("duplicate single-instance event in scenario");
+          }
+        }
+      }
       has_stop_event = has_stop_event || event->stops_simulation();
     }
     if (!has_stop_event) {
@@ -87,8 +110,11 @@ inline void evaluate_simulation_events(
   VehicleType& vehicle = vehicles.front();
   EventContext context{
       time,
+      vehicle.state,
+      vehicle.is_two_stage,
       vehicle.mass_properties,
-      vehicle.unloaded_mass_kg,
+      vehicle.sustainer_mass_properties,
+      *vehicle.propulsion,
       stop_simulation,
   };
   events.update(context);

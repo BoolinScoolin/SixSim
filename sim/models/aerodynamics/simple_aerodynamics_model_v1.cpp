@@ -89,7 +89,9 @@ SimpleAerodynamicsModelV1::SimpleAerodynamicsModelV1(
 ForceMoment SimpleAerodynamicsModelV1::evaluate(
     const RigidBodyState& state,
     const AerodynamicState& aerodynamic_state,
-    const VehicleContext& vehicle) const {
+    const VehicleContext& vehicle,
+    const SimulationEvents& events) const {
+  (void)events;
   (void)state;
   (void)vehicle;
 

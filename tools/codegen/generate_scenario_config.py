@@ -581,6 +581,42 @@ PROPULSION_MODELS["hardcoded_thrust_curve"] = model(
 )
 
 
+# Hardcoded two-stage propulsion
+
+def parse_hardcoded_two_stage_propulsion(model_config, path):
+    return {
+        "booster_thrust_direction_body": require_vector(
+            model_config, "booster_thrust_direction_body", 3, path
+        ),
+        "upper_stage_thrust_direction_body": require_vector(
+            model_config, "upper_stage_thrust_direction_body", 3, path
+        ),
+    }
+
+
+def include_hardcoded_two_stage_propulsion(_parsed):
+    return '#include "sim/models/propulsion/hardcoded_two_stage_propulsion.hpp"'
+
+
+def construct_hardcoded_two_stage_propulsion(parsed):
+    return f"""  vehicle.propulsion =
+      std::make_unique<HardcodedTwoStagePropulsion>(
+          HardcodedTwoStagePropulsionConfig{{
+              math::Vector3{cpp_vector(parsed["booster_thrust_direction_body"])},
+              math::Vector3{cpp_vector(parsed["upper_stage_thrust_direction_body"])},
+          }});"""
+
+
+PROPULSION_MODELS["hardcoded_two_stage"] = model(
+    "hardcoded_two_stage",
+    parse_hardcoded_two_stage_propulsion,
+    include_hardcoded_two_stage_propulsion,
+    construct_hardcoded_two_stage_propulsion,
+    "sixsim_model_propulsion_hardcoded_two_stage",
+    ["sim/models/propulsion/hardcoded_two_stage_propulsion.cpp"],
+)
+
+
 # Zero propulsion
 
 def parse_zero_propulsion(_model_config, _path):
@@ -775,6 +811,9 @@ def parse_scenario(scenario):
     )
     models = require_mapping(scenario.get("models"), "models")
     vehicle = require_mapping(scenario.get("vehicle"), "vehicle")
+    is_two_stage = vehicle.get("is_two_stage", False)
+    if not isinstance(is_two_stage, bool):
+        raise ValueError("vehicle.is_two_stage must be a boolean")
     vehicle_name = vehicle.get("name", "vehicle_0")
     if not isinstance(vehicle_name, str) or not vehicle_name.strip():
         raise ValueError("vehicle.name must be a non-empty string")
@@ -862,6 +901,25 @@ def parse_scenario(scenario):
     mass_properties = require_mapping(
         vehicle.get("mass_properties"), "vehicle.mass_properties"
     )
+    mass_properties_path = "vehicle.mass_properties"
+    sustainer_mass_properties = {}
+    if is_two_stage:
+        stack = require_mapping(
+            mass_properties.get("stack"), "vehicle.mass_properties.stack"
+        )
+        sustainer = require_mapping(
+            mass_properties.get("sustainer"), "vehicle.mass_properties.sustainer"
+        )
+        sustainer_mass_properties = {
+            "unloaded_mass_kg": require_number(
+                sustainer, "unloaded_mass_kg", "vehicle.mass_properties.sustainer"
+            ),
+            "inertia_body_kgm2": require_vector(
+                sustainer, "inertia_body_kgm2", 3, "vehicle.mass_properties.sustainer"
+            ),
+        }
+        mass_properties = stack
+        mass_properties_path = "vehicle.mass_properties.stack"
 
     parsed_models = {}
     for category, support_table in MODEL_CATEGORIES.items():
@@ -874,6 +932,7 @@ def parse_scenario(scenario):
     return {
         "origin_altitude_msl_m": origin_altitude_msl_m,
         "vehicle_name": vehicle_name,
+        "is_two_stage": is_two_stage,
         "actuators": parse_actuators(vehicle),
         "fcu_profiles": resolved_fcu_profiles,
         "dt_s": dt_s,
@@ -890,11 +949,12 @@ def parse_scenario(scenario):
         ),
         "q_body2ned": q_body2ned,
         "unloaded_mass_kg": require_number(
-            mass_properties, "unloaded_mass_kg", "vehicle.mass_properties"
+            mass_properties, "unloaded_mass_kg", mass_properties_path
         ),
         "inertia_body_kgm2": require_vector(
-            mass_properties, "inertia_body_kgm2", 3, "vehicle.mass_properties"
+            mass_properties, "inertia_body_kgm2", 3, mass_properties_path
         ),
+        "sustainer_mass_properties": sustainer_mass_properties,
         "integrator": parsed_integrator,
         "models": parsed_models,
     }
@@ -1057,6 +1117,13 @@ def render_scenario_config(config):
         f'#include "sim/events/{name}.hpp"'
         for name in dict.fromkeys(event["type"] for event in config["events"])
     )
+    sustainer_mass_initialization = ""
+    if config["is_two_stage"]:
+        sustainer = config["sustainer_mass_properties"]
+        sustainer_mass_initialization = f"""  vehicle.sustainer_mass_properties.unloaded_mass_kg =
+      {cpp_number(sustainer["unloaded_mass_kg"])};
+  vehicle.sustainer_mass_properties.inertia_body_kgm2 =
+      {cpp_vector(sustainer["inertia_body_kgm2"])};"""
     return f"""#pragma once
 
 {render_integrator_include(config["integrator"])}
@@ -1099,7 +1166,6 @@ inline Scenario build_scenario() {{
 inline SimulationEvents build_events() {{
   SimulationEvents events{{}};
 {render_event_constructions(config["events"])}
-  events.validate();
   return events;
 }}
 
@@ -1110,6 +1176,7 @@ inline ConfiguredFcus build_fcus() {{
 inline ConfiguredVehicle build_vehicle() {{
   ConfiguredVehicle vehicle{{build_fcus()}};
   vehicle.name = {cpp_string(config["vehicle_name"])};
+  vehicle.is_two_stage = {"true" if config["is_two_stage"] else "false"};
   vehicle.state.position_ned_m =
       {cpp_vector(config["position_ned_m"])};
   vehicle.state.velocity_body_mps =
@@ -1117,12 +1184,13 @@ inline ConfiguredVehicle build_vehicle() {{
   vehicle.state.omega_body_rps =
       {cpp_vector(config["omega_body_rps"])};
   vehicle.state.q_body2ned = {cpp_vector(config["q_body2ned"])};
-  vehicle.unloaded_mass_kg =
+  vehicle.mass_properties.unloaded_mass_kg =
       {cpp_number(config["unloaded_mass_kg"])};
   vehicle.mass_properties.mass_kg =
-      vehicle.unloaded_mass_kg;
+      vehicle.mass_properties.unloaded_mass_kg;
   vehicle.mass_properties.inertia_body_kgm2 =
       {cpp_vector(config["inertia_body_kgm2"])};
+{sustainer_mass_initialization}
 {render_actuator_constructions(config)}
 
 {render_model_constructions(config, ("aerodynamics", "propulsion"))}
