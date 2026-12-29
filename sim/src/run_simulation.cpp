@@ -39,7 +39,8 @@ Simulation::Simulation(std::filesystem::path output_directory)
 ForceMoment Simulation::evaluate_vehicle_force_moment(
     ConfiguredVehicle& vehicle,
     const RigidBodyState& state,
-    const SimTime& time) {
+    const SimTime& time,
+    SimulationLogger* log) {
   VehicleContext vehicle_context{
       vehicle.is_two_stage,
       vehicle.mass_properties,
@@ -66,6 +67,7 @@ ForceMoment Simulation::evaluate_vehicle_force_moment(
 
   const ForceMoment propulsion_force_moment =
       auxiliary.propulsion_model.evaluate(time, state, auxiliary.vehicle, events_);
+
   const ForceMoment gravity_force_moment = gravity_force_moment_body(
       gravity, auxiliary.vehicle.mass_properties, state.q_body2ned);
   const ForceMoment aerodynamics_force_moment =
@@ -73,15 +75,18 @@ ForceMoment Simulation::evaluate_vehicle_force_moment(
                                             aerodynamic_state,
                                             auxiliary.vehicle,
                                             events_);
-  return combine_force_moment(gravity_force_moment,
-                              aerodynamics_force_moment,
-                              propulsion_force_moment);
+  const ForceMoment total = combine_force_moment(
+      gravity_force_moment, aerodynamics_force_moment, propulsion_force_moment);
+  if (log) {
+    record_truth(*log, state, aerodynamic_state, atmosphere, wind, gravity,
+                 vehicle.mass_properties, total, propulsion_force_moment,
+                 aerodynamics_force_moment, gravity_force_moment);
+  }
+  return total;
 }
 
 void Simulation::update_vehicle_state(ConfiguredVehicle& vehicle) {
   if (!vehicle.dynamics_enabled) {
-    vehicle.force_moment = {};
-    vehicle.derivative = {};
     return;
   }
 
@@ -113,6 +118,20 @@ void Simulation::run() {
   };
   SimulationLogger log{artifacts.run_directory(), scenario_.logging_rate_hz};
 
+  const auto evaluate_vehicle_dynamics = [&](ConfiguredVehicle& current_vehicle) {
+    SimulationLogger* truth_log = &current_vehicle == &vehicle ? &log : nullptr;
+    current_vehicle.force_moment = evaluate_vehicle_force_moment(
+        current_vehicle, current_vehicle.state, time_, truth_log);
+    current_vehicle.derivative = rigid_body_derivative(
+        current_vehicle.state,
+        current_vehicle.force_moment,
+        current_vehicle.mass_properties);
+    if (truth_log) {
+      record_rigid_body_derivative(*truth_log, current_vehicle.derivative);
+    }
+  };
+
+  evaluate_vehicle_dynamics(vehicle);
   while (true) {
     // Update simulation events based on the current simulation state.
     evaluate_simulation_events(time_, vehicles_, events_, stop_simulation_);
@@ -120,8 +139,8 @@ void Simulation::run() {
       break;
     }
 
-    // Log current state.
-    log.log_truth(time_, vehicle.state);
+    // Write the committed state after checking stop events.
+    log.write(time_);
 
     /*
      * Advance vehicle state. Updates vehicle state to live at time t_k+1
@@ -154,19 +173,10 @@ void Simulation::run() {
       current_vehicle.update_fcus(time_, scenario_);
 
       /*
-       * Recompute derivative using updated actuator state. Vehicle state derivative now lives at t_k+1.
+       * Recompute derivative using updated actuator state.
+       * Vehicle state derivative now lives at t_k+1.
        */
-      if (!current_vehicle.dynamics_enabled) {
-        current_vehicle.force_moment = {};
-        current_vehicle.derivative = {};
-        continue;
-      }
-      current_vehicle.force_moment = evaluate_vehicle_force_moment(
-          current_vehicle, current_vehicle.state, time_);
-      current_vehicle.derivative = rigid_body_derivative(
-          current_vehicle.state,
-          current_vehicle.force_moment,
-          current_vehicle.mass_properties);
+      evaluate_vehicle_dynamics(current_vehicle);
     }
   }
 
