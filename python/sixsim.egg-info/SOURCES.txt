@@ -1,0 +1,10 @@
+README.md
+pyproject.toml
+python/sixsim.egg-info/PKG-INFO
+python/sixsim.egg-info/SOURCES.txt
+python/sixsim.egg-info/dependency_links.txt
+python/sixsim.egg-info/requires.txt
+python/sixsim.egg-info/top_level.txt
+python/sixsim/analysis/__init__.py
+python/sixsim/analysis/dashboard.py
+python/sixsim/analysis/simulation_output.py
