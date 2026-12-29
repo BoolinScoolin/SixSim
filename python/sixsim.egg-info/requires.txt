@@ -1,0 +1,5 @@
+dash>=2.9
+plotly>=5
+numpy
+pandas
+PyYAML

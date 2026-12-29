@@ -1,0 +1,18 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "sixsim"
+version = "0.1.0"
+requires-python = ">=3.10"
+dependencies = [
+    "dash>=2.9",
+    "plotly>=5",
+    "numpy",
+    "pandas",
+    "PyYAML",
+]
+
+[tool.setuptools.packages.find]
+where = ["python"]
