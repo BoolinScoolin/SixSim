@@ -10,6 +10,8 @@
 
 namespace sixsim::sim {
 
+class SimulationLogger;
+
 class Simulation {
  public:
   explicit Simulation(std::filesystem::path output_directory = {});
@@ -20,7 +22,8 @@ class Simulation {
   ForceMoment evaluate_vehicle_force_moment(
       ConfiguredVehicle& vehicle,
       const RigidBodyState& state,
-      const SimTime& time);
+      const SimTime& time,
+      SimulationLogger* log = nullptr);
   void update_vehicle_state(ConfiguredVehicle& vehicle);
 
   std::filesystem::path output_directory_;

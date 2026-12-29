@@ -10,10 +10,15 @@
 
 namespace sixsim::sim {
 
+struct AerodynamicState;
+struct AtmosphereState;
+struct GravityState;
+struct RigidBodyDerivative;
 struct RigidBodyState;
+struct WindState;
 
 struct LogField {
-  const char* name{};
+  std::string name;
   double value{};
 };
 
@@ -30,21 +35,56 @@ class LogSink {
   std::map<std::string, std::vector<std::string>> stream_fields_;
 };
 
-void log_truth_sample(LogSink& log,
-                      const SimTime& time,
-                      const RigidBodyState& state);
-
 class SimulationLogger {
  public:
   SimulationLogger(std::filesystem::path run_directory,
                    double logging_rate_hz);
 
-  void log_truth(const SimTime& time, const RigidBodyState& state);
+  void record(const char* stream, const char* name, double value);
+  void write(const SimTime& time);
 
  private:
   LogSink log_;
+  std::map<std::string, std::vector<LogField>> pending_;
   double logging_period_s_{};
   double next_log_time_s_{};
 };
+
+// Truth recording helpers
+
+void record_rigid_body_state(SimulationLogger& log,
+                             const RigidBodyState& state);
+
+void record_rigid_body_derivative(SimulationLogger& log,
+                                  const RigidBodyDerivative& derivative);
+
+void record_aerodynamic_state(SimulationLogger& log,
+                              const AerodynamicState& state);
+
+void record_atmosphere_state(SimulationLogger& log,
+                             const AtmosphereState& state);
+
+void record_wind_state(SimulationLogger& log, const WindState& state);
+
+void record_gravity_state(SimulationLogger& log, const GravityState& state);
+
+void record_mass_properties(SimulationLogger& log,
+                            const MassProperties& properties);
+
+void record_force_moment(SimulationLogger& log,
+                         const ForceMoment& value,
+                         const std::string& prefix = {});
+
+void record_truth(SimulationLogger& log,
+                  const RigidBodyState& state,
+                  const AerodynamicState& aerodynamic_state,
+                  const AtmosphereState& atmosphere,
+                  const WindState& wind,
+                  const GravityState& gravity,
+                  const MassProperties& mass,
+                  const ForceMoment& total,
+                  const ForceMoment& propulsion_force_moment,
+                  const ForceMoment& aerodynamics_force_moment,
+                  const ForceMoment& gravity_force_moment);
 
 }  // namespace sixsim::sim
